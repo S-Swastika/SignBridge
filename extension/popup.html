@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>SignBridge</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="brand-row">
+        <div class="brand-lockup">
+          <img class="brand-mark" src="icons/signbridge-48.png" alt="" />
+          <span class="brand-name">SignBridge</span>
+        </div>
+        <span class="privacy-chip"><i></i> Private by design</span>
+      </header>
+
+      <section id="setup-view" class="view">
+        <div class="eyebrow"><span class="eyebrow-line"></span> LIVE CALL COMPANION</div>
+        <h1>Set up your<br /><em>conversation.</em></h1>
+        <p class="intro">Choose your signing language, then let the other participant choose how they want to understand you.</p>
+
+        <div class="language-card">
+          <label class="field-label" for="sign-language">YOUR LANGUAGE</label>
+          <div class="select-wrap">
+            <span class="language-icon hand-icon" aria-hidden="true">ISL</span>
+            <select id="sign-language" aria-label="Your language">
+              <option value="ISL">Indian Sign Language (ISL)</option>
+            </select>
+            <span class="chevron" aria-hidden="true">⌄</span>
+          </div>
+
+          <div class="language-divider"><span></span><i aria-hidden="true">↔</i><span></span></div>
+
+          <div class="participant-heading">
+            <span class="participant-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5.7 20c.5-3.4 2.8-5.3 6.3-5.3s5.8 1.9 6.3 5.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </span>
+            <div><strong>Ask the other participant</strong><small>They choose one language for translation</small></div>
+          </div>
+          <div class="participant-choice" id="participant-choice">
+            <div class="choice-waiting" id="choice-waiting">
+              <span class="choice-dots"><i></i><i></i><i></i></span>
+              <span>Waiting for their choice</span>
+            </div>
+            <div class="language-options hidden" id="language-options" role="group" aria-label="Participant language choice">
+              <button type="button" class="language-option" data-language="English"><span class="option-code">EN</span><span>English</span><span class="option-check">✓</span></button>
+              <button type="button" class="language-option" data-language="Hindi"><span class="option-code">हि</span><span>Hindi</span><span class="option-check">✓</span></button>
+            </div>
+          </div>
+          <button type="button" class="ask-button" id="ask-button"><span aria-hidden="true">↗</span> Ask participant to choose</button>
+        </div>
+
+        <button type="button" class="primary-button" id="start-button" disabled>
+          Start translation <span aria-hidden="true">→</span>
+        </button>
+        <p class="setup-note"><span aria-hidden="true">✦</span> Live A–Z recognition runs locally in the side panel. Remote participant delivery is not connected yet.</p>
+      </section>
+
+      <section id="live-view" class="view hidden" aria-live="polite">
+        <div class="live-heading">
+          <div><div class="eyebrow"><span class="live-dot"></span> TRANSLATING LIVE</div><h1>Sign naturally.</h1></div>
+          <button type="button" class="close-button" id="back-button" aria-label="Back to language setup">×</button>
+        </div>
+        <div class="translation-route"><span>ISL gesture</span><b aria-hidden="true">→</b><span id="target-language-label">English</span></div>
+        <button type="button" class="primary-button capture-button" id="capture-button"><span aria-hidden="true">◉</span> Start live recognition</button>
+        <p class="capture-status" id="capture-status" aria-live="polite">The active call tab will be analyzed after you start.</p>
+        <video id="capture-video" class="capture-video" autoplay muted playsinline></video>
+        <div class="caption-card">
+          <span class="caption-kicker">RECOGNIZED ISL LETTERS</span>
+          <p id="translation-caption">Your recognized A–Z letters will appear here.</p>
+          <div class="caption-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="live-audience"><span class="audience-avatars"><i>ISL</i></span><span>Alphabet recognition · letters only</span></div>
+        <div class="session-note"><span class="session-note-icon">i</span><span>This model recognizes static A–Z poses. Word recognition, Hindi conversion, and sending captions to the other participant need more work.</span></div>
+        <div class="live-actions">
+          <button type="button" class="secondary-button" id="pause-button"><span aria-hidden="true">Ⅱ</span> Pause translation</button>
+          <button type="button" class="secondary-button" id="space-button">Insert space</button>
+          <button type="button" class="secondary-button" id="clear-button">Clear letters</button>
+          <button type="button" class="end-button" id="end-button"><span aria-hidden="true">■</span> End translation</button>
+        </div>
+      </section>
+
+      <footer class="footer-row"><img class="footer-mark" src="icons/signbridge-32.png" alt="" /><span>SignBridge</span><span class="footer-separator">·</span><span>Browser call companion</span></footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

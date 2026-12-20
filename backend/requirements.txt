@@ -1,0 +1,8 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.34,<1
+python-multipart>=0.0.20,<1
+mediapipe>=1.5,<2
+opencv-contrib-python>=5,<6
+numpy>=2,<3
+scikit-learn>=1.10,<2
+joblib>=1.4,<2

@@ -1,0 +1,24 @@
+# Raw and derived datasets are large and should stay outside Git.
+/data/raw/
+/data/processed/
+/data/interim/
+
+# Python and model artifacts
+__pycache__/
+*.py[cod]
+*.pt
+*.pth
+*.onnx
+*.task
+*.joblib
+*.pkl
+
+# Local environment and editor files
+.venv/
+venv/
+web/node_modules/
+web/dist/
+.DS_Store
+.env
+.env.*
+!.env.example
