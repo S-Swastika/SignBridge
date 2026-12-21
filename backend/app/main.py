@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.api.recognition import router as recognition_router
+from backend.app.api.captions import router as captions_router
 from backend.app.services.static_recognition import StaticRecognizer
 
 
@@ -37,6 +38,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(recognition_router)
+app.include_router(captions_router)
 
 
 @app.get("/health")

@@ -21,7 +21,14 @@ function showLive(language) { selectedLanguage = language; targetLanguageLabel.t
 function showSetup() { liveView.classList.add('hidden'); setupView.classList.remove('hidden'); }
 askButton.addEventListener('click', () => { choiceWaiting.classList.add('hidden'); languageOptions.classList.remove('hidden'); askButton.innerHTML = '<span aria-hidden="true">↗</span> Choose the participant language'; askButton.disabled = true; });
 languageOptions.addEventListener('click', (event) => { const choice = event.target.closest('[data-language]'); if (!choice) return; selectedLanguage = choice.dataset.language; languageOptions.querySelectorAll('[data-language]').forEach((button) => { button.classList.toggle('selected', button === choice); button.setAttribute('aria-pressed', String(button === choice)); }); askButton.innerHTML = `<span aria-hidden="true">✓</span> Selected: ${selectedLanguage}`; startButton.disabled = false; });
-startButton.addEventListener('click', async () => { if (!selectedLanguage) return; await chrome.storage.local.set({ signbridgeTargetLanguage: selectedLanguage, signbridgeSessionOpen: true, signbridgeRunning: false }); showLive(selectedLanguage); status('Ready. Start live recognition; captions will appear over the call tab.'); });
+startButton.addEventListener('click', async () => {
+  if (!selectedLanguage) return;
+  await chrome.storage.local.set({ signbridgeTargetLanguage: selectedLanguage, signbridgeSessionOpen: true, signbridgeRunning: false });
+  showLive(selectedLanguage);
+  status('Joining this call’s automatic caption stream…');
+  const result = await chrome.runtime.sendMessage({ type: 'JOIN_AUTO_CAPTIONS' });
+  status(result?.ok ? 'Connected. Captions from another SignBridge participant will appear over the call.' : (result?.error || 'Could not join this call’s captions.'), !result?.ok);
+});
 captureButton.addEventListener('click', async () => {
   if (isRunning) { chrome.runtime.sendMessage({ type: 'STOP_SIGNBRIDGE' }); isRunning = false; setCaptureButton(false); status('Recognition stopped.'); return; }
   captureButton.disabled = true; captureButton.textContent = 'Connecting…';

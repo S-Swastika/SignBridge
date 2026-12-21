@@ -46,10 +46,15 @@ class StaticRecognizer:
         if vector is None:
             return {"detected": False, "label": None, "message": "No hand found. Try a clear image with your hand fully in frame."}
 
-        label = str(self.model.predict(np.asarray([vector], dtype=np.float32))[0])
+        sample = np.asarray([vector], dtype=np.float32)
+        label = str(self.model.predict(sample)[0])
+        scores = np.asarray(self.model.decision_function(sample))[0]
+        ordered_scores = np.sort(scores)
+        confidence_margin = float(ordered_scores[-1] - ordered_scores[-2])
         return {
             "detected": True,
             "label": label,
+            "confidence_margin": confidence_margin,
             "detected_hands": detected_hands,
             "message": "Static alphabet prediction. This prototype does not recognize motion-based signs.",
         }

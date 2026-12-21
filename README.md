@@ -68,13 +68,16 @@ After collecting samples, retrain with
 
 The extension opens SignBridge in a standard Chrome toolbar popup. Reload the
 unpacked extension at `chrome://extensions` after changing its files, then click
-the SignBridge toolbar icon during a browser call. Choose a target language,
-start the session, and select **Start live recognition**. It captures the
-active tab and sends sampled frames to the local API at `http://127.0.0.1:8000`.
+the SignBridge toolbar icon during a browser call. Choose a target language and
+start the session. SignBridge pairs extension instances by hashing the current
+call URL; the receiver's captions are overlaid on their call page. The signer
+selects **Start live recognition** to capture the call tab and send sampled
+frames to the local API at `http://127.0.0.1:8000`.
 
-The extension currently displays stabilized A–Z letter predictions on the
-local side panel. The trained model does not recognize words or translate
-letters into Hindi, and the extension does not yet deliver captions to the
-remote participant. The participant language choice is currently a local UI
-prototype; a shared participant session is needed for the other person to
-choose on their own device.
+Caption relay uses the FastAPI websocket at `/api/captions/auto/{room_id}`. Both
+participants need the extension and must connect to the same reachable backend.
+The current extension points to localhost, so this works only when both browser
+instances can reach that same machine. For participants on separate computers,
+deploy the backend with HTTPS/WSS and configure the extension to use its public
+address. The trained model currently recognizes stabilized A–Z letter poses;
+it does not recognize complete words or translate them into Hindi.

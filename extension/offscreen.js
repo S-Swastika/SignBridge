@@ -14,23 +14,24 @@ async function startCapture(streamId) {
     await video.play();
     timer = setInterval(() => {
       if (pending || !video.videoWidth) return;
-      const w = Math.min(640, video.videoWidth), h = Math.round(video.videoHeight * w / video.videoWidth);
+      const w = Math.min(480, video.videoWidth), h = Math.round(video.videoHeight * w / video.videoWidth);
       const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
       canvas.getContext('2d').drawImage(video, 0, 0, w, h); pending = true;
       canvas.toBlob(async (blob) => {
-        pending = false;
-        if (blob) {
+        if (!blob) { pending = false; return; }
+        try {
           // Chrome extension runtime messaging JSON-serializes message values;
           // encode the JPEG so binary frame bytes survive the service-worker hop.
-          const reader = new FileReader();
-          reader.onload = () => chrome.runtime.sendMessage({
-            type: 'OFFSCREEN_FRAME',
-            frame: String(reader.result).split(',')[1],
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
           });
-          reader.readAsDataURL(blob);
-        }
-      }, 'image/jpeg', 0.7);
-    }, 300);
+          await chrome.runtime.sendMessage({ type: 'OFFSCREEN_FRAME', frame: dataUrl.split(',')[1] });
+        } finally { pending = false; }
+      }, 'image/jpeg', 0.58);
+    }, 140);
   } catch (error) {
     chrome.runtime.sendMessage({ type: 'RECOGNITION_STATE', running: false, message: error.message || 'Tab capture failed.' });
   }

@@ -109,5 +109,13 @@ h1 em { color: #108675; font-style: normal; }
 .ask-button.choice-confirmed { border-color: #a7d5c4; color: #087261; background: #edf8f3; }
 .brand-mark { display: block; width: 35px; height: 35px; flex: 0 0 35px; padding: 0; border-radius: 0; background: transparent; box-shadow: none; object-fit: contain; }
 .footer-mark { display: block; width: 16px; height: 16px; flex: 0 0 16px; border-radius: 0; background: transparent; object-fit: contain; }
+.share-card { margin-top: 12px; padding: 12px; border: 1px solid #e2ebe6; border-radius: 11px; background: #f8fbf9; }
+.share-title { margin-bottom: 7px; color: #53665d; font-size: 10px; font-weight: 700; }
+.share-card .ask-button { margin-top: 0; }
+.created-session { margin: 7px 0; padding: 8px; border-radius: 7px; color: #086d60; background: #eaf7f1; font-size: 10px; text-align: center; }
+.created-session strong { font-size: 15px; letter-spacing: .14em; }
+.join-row { display: flex; gap: 6px; margin-top: 7px; }
+.join-row input { min-width: 0; height: 34px; flex: 1; padding: 0 9px; border: 1px solid #dce6e1; border-radius: 7px; color: #283a33; background: #fff; font: 600 10px 'DM Sans', sans-serif; letter-spacing: .08em; }
+.join-button { padding: 0 12px; border: 1px solid #cfe2d9; border-radius: 7px; color: #0b7664; background: #fff; font-size: 10px; font-weight: 700; cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
