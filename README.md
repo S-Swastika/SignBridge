@@ -1,5 +1,5 @@
-# SignBridge
-
+# SignBridge 
+<!-- :) -->
 SignBridge is organized as a Chrome extension, a React web application, a
 shared FastAPI backend, and AI components for sign recognition and translation.
 
