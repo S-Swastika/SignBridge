@@ -6,6 +6,7 @@
   root.innerHTML =
     '<div class="sb-caption-brand"><span class="sb-caption-dot"></span> SignBridge <span class="sb-caption-status">Live ISL caption</span></div>' +
     '<div class="sb-caption-text" aria-live="polite"></div>' +
+    '<div class="sb-avatar-cue" hidden></div>' +
     '<div class="sb-invite-actions" hidden>' +
       '<button type="button" class="sb-invite-accept">Enable captions</button>' +
       '<button type="button" class="sb-invite-dismiss">Dismiss</button>' +
@@ -18,6 +19,8 @@
     '#signbridge-caption-overlay .sb-caption-dot{width:7px;height:7px;border-radius:50%;background:#36a981}' +
     '#signbridge-caption-overlay .sb-caption-status{font-weight:500;letter-spacing:0;text-transform:none}' +
     '#signbridge-caption-overlay .sb-caption-text{min-height:1.35em}' +
+    '#signbridge-caption-overlay .sb-avatar-cue{margin-top:6px;padding:6px 10px;border-radius:8px;background:#e8f5f0;color:#0a6b5e;font-size:13px;font-weight:600}' +
+    '#signbridge-caption-overlay .sb-avatar-cue[hidden]{display:none}' +
     '#signbridge-caption-overlay .sb-invite-actions{display:flex;justify-content:center;gap:8px;margin-top:10px}' +
     '#signbridge-caption-overlay .sb-invite-actions[hidden]{display:none}' +
     '#signbridge-caption-overlay .sb-invite-accept,#signbridge-caption-overlay .sb-invite-dismiss{padding:7px 12px;border-radius:8px;font:700 12px/1 system-ui,sans-serif;cursor:pointer}' +
@@ -27,6 +30,7 @@
 
   const textEl = root.querySelector('.sb-caption-text');
   const statusEl = root.querySelector('.sb-caption-status');
+  const avatarCueEl = root.querySelector('.sb-avatar-cue');
   const inviteActions = root.querySelector('.sb-invite-actions');
   const acceptButton = root.querySelector('.sb-invite-accept');
   const dismissButton = root.querySelector('.sb-invite-dismiss');
@@ -52,6 +56,16 @@
       inviteActions.hidden = true;
       textEl.textContent = message.text || 'Show a sign';
       statusEl.textContent = message.status || 'Live ISL caption';
+    }
+    if (message.type === 'SIGNBRIDGE_AVATAR') {
+      const glosses = Array.isArray(message.isl_glosses) ? message.isl_glosses : [];
+      if (glosses.length) {
+        avatarCueEl.hidden = false;
+        avatarCueEl.textContent = `Speaker → ISL signs: ${glosses.join(' · ')}`;
+      } else if (message.text) {
+        avatarCueEl.hidden = false;
+        avatarCueEl.textContent = `Speaker: ${message.text}`;
+      }
     }
     if (message.type === 'SIGNBRIDGE_INVITE') {
       root.classList.add('is-invite');

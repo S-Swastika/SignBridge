@@ -1,14 +1,20 @@
 let activeTabId = null;
 let recognitionSocket = null;
-let captionSocket = null;
+let callSocket = null;
+let pingTimer = null;
 let letterBuffer = '';
+let finalizedSentences = [];
+let currentInterimText = '';
+let activeUtteranceId = '';
 let candidate = '';
 let candidateFrames = 0;
 let lastLetter = '';
 let noHandFrames = 0;
 let frameInFlight = false;
-let captionRoomId = '';
+let currentRoomId = '';
+let currentRoomCode = '';
 let recognitionMode = 'words';
+let captureSource = 'camera';
 let isRunning = false;
 let isPaused = false;
 let captionsVisible = false;
@@ -18,11 +24,24 @@ function notifyPopup(payload) {
   chrome.runtime.sendMessage(payload).catch(() => {});
 }
 
-async function callRoomId(callUrl) {
+async function callUrlRoomId(callUrl) {
   const url = new URL(callUrl);
   const normalized = `${url.origin}${url.pathname.replace(/\/$/, '')}`;
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function resolveRoomKey(tab, explicitRoomCode = '') {
+  const cleaned = String(explicitRoomCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (cleaned.length >= 4) {
+    currentRoomCode = cleaned;
+    return cleaned.toLowerCase();
+  }
+  currentRoomCode = '';
+  if (!tab?.url || !/^https?:/.test(tab.url)) {
+    throw new Error('Open your video call first (or enter a room code), then enable SignBridge.');
+  }
+  return callUrlRoomId(tab.url);
 }
 
 async function ensureOffscreen() {
@@ -31,7 +50,7 @@ async function ensureOffscreen() {
     await chrome.offscreen.createDocument({
       url: 'offscreen.html',
       reasons: ['USER_MEDIA'],
-      justification: 'Capture sampled video-call frames for local sign recognition.',
+      justification: 'Extract local hand landmarks from signer video for live sign recognition.',
     });
   }
 }
@@ -48,49 +67,70 @@ async function sendToOverlay(tabId, payload) {
 
 async function showCaptionOverlay(tabId, status = 'Waiting for live captions…') {
   await chrome.scripting.executeScript({ target: { tabId }, files: ['caption-overlay.js'] });
-  await chrome.tabs.sendMessage(tabId, { type: 'SIGNBRIDGE_CAPTION', text: letterBuffer, status });
+  await chrome.tabs.sendMessage(tabId, { type: 'SIGNBRIDGE_CAPTION', text: displayCaptionText(), status });
+}
+
+function displayCaptionText() {
+  if (recognitionMode === 'alphabet') return letterBuffer;
+  const parts = [...finalizedSentences.slice(-1), currentInterimText].filter(Boolean);
+  return parts.join(' · ') || letterBuffer;
 }
 
 function currentCaptionStatus() {
   if (isPaused) return 'SignBridge · paused';
+  const sourceTag = captureSource === 'camera' ? 'camera landmarks' : 'tab capture';
   return recognitionMode === 'words'
-    ? 'Live ISL word caption · 590-word vocabulary'
-    : 'Live ISL alphabet caption';
+    ? `Live ISL word caption · 590-word (${sourceTag})`
+    : `Live ISL alphabet caption (${sourceTag})`;
 }
 
-async function joinCallCaptions(tab, { showOverlay = true } = {}) {
-  if (!tab?.id || !tab.url || !/^https?:/.test(tab.url)) {
-    throw new Error('Open your video call first, then enable SignBridge.');
+function stopPingLoop() {
+  if (pingTimer) clearInterval(pingTimer);
+  pingTimer = null;
+}
+
+async function joinCallRoom(tab, { roomCode = '', showOverlay = true } = {}) {
+  const roomKey = await resolveRoomKey(tab, roomCode);
+  if (tab?.id && tab.url && /^https?:/.test(tab.url)) {
+    activeTabId = tab.id;
   }
-  activeTabId = tab.id;
-  if (showOverlay) {
+  if (showOverlay && activeTabId) {
     captionsVisible = true;
-    await showCaptionOverlay(tab.id);
+    await showCaptionOverlay(activeTabId);
   }
-  const roomId = await callRoomId(tab.url);
-  if (captionSocket?.readyState === WebSocket.OPEN && captionRoomId === roomId) return;
-  captionSocket?.close();
-  captionRoomId = roomId;
-  captionSocket = new WebSocket(`ws://127.0.0.1:8000/api/captions/auto/${roomId}`);
-  const socket = captionSocket;
+  if (callSocket?.readyState === WebSocket.OPEN && currentRoomId === roomKey) return;
+  stopPingLoop();
+  callSocket?.close();
+  currentRoomId = roomKey;
+  callSocket = new WebSocket(`ws://127.0.0.1:8000/api/calls/${roomKey}`);
+  const socket = callSocket;
+
   socket.onmessage = (event) => {
     try {
       const message = JSON.parse(event.data);
-      if (message.type === 'caption' && activeTabId) {
-        letterBuffer = String(message.text || '');
-        if (captionsVisible || letterBuffer) {
+      if (message.type === 'pong') return;
+      if ((message.type === 'caption_interim' || message.type === 'caption_final') && activeTabId) {
+        const text = String(message.english_text || message.text || '');
+        if (text || captionsVisible) {
           captionsVisible = true;
           sendToOverlay(activeTabId, {
             type: 'SIGNBRIDGE_CAPTION',
-            text: letterBuffer,
-            status: 'Live caption from SignBridge',
-          }).catch((error) => console.error('Could not show caption overlay', error));
+            text,
+            status: message.is_final ? 'Live caption from SignBridge' : 'SignBridge · signing…',
+          }).catch(() => {});
         }
+      } else if (message.type === 'avatar_sequence' && activeTabId) {
+        captionsVisible = true;
+        sendToOverlay(activeTabId, {
+          type: 'SIGNBRIDGE_AVATAR',
+          text: message.text || '',
+          isl_glosses: message.isl_glosses || [],
+        }).catch(() => {});
       } else if (message.type === 'invite' && activeTabId) {
         sendToOverlay(activeTabId, {
           type: 'SIGNBRIDGE_INVITE',
           language: message.language || 'English',
-        }).catch((error) => console.error('Could not show caption invite', error));
+        }).catch(() => {});
       } else if (message.type === 'invite_sent' && pendingInviteResolve) {
         const resolve = pendingInviteResolve;
         pendingInviteResolve = null;
@@ -103,16 +143,35 @@ async function joinCallCaptions(tab, { showOverlay = true } = {}) {
         });
       }
     } catch (error) {
-      console.error('Invalid shared caption', error);
+      console.error('Invalid call socket message', error);
     }
   };
+
   await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error('Caption server did not respond. Is the SignBridge backend running?')), 5000);
-    socket.addEventListener('open', () => { clearTimeout(timeout); resolve(); }, { once: true });
-    socket.addEventListener('error', () => { clearTimeout(timeout); reject(new Error('Caption sharing needs the SignBridge server.')); }, { once: true });
-    socket.addEventListener('close', () => { clearTimeout(timeout); reject(new Error('Caption server closed the connection.')); }, { once: true });
+    const timeout = setTimeout(() => reject(new Error('Call server did not respond. Is the SignBridge backend running?')), 5000);
+    socket.addEventListener('open', () => {
+      clearTimeout(timeout);
+      socket.send(JSON.stringify({ type: 'join', role: 'signer', target_language: 'English' }));
+      stopPingLoop();
+      pingTimer = setInterval(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'ping' }));
+      }, 25000);
+      resolve();
+    }, { once: true });
+    socket.addEventListener('error', () => { clearTimeout(timeout); reject(new Error('Call sharing needs the SignBridge server.')); }, { once: true });
+    socket.addEventListener('close', () => { clearTimeout(timeout); stopPingLoop(); reject(new Error('Call server closed the connection.')); }, { once: true });
   });
-  notifyPopup({ type: 'CAPTION_RELAY_STATE', connected: true, message: 'Connected to this call’s caption room.' });
+  notifyPopup({ type: 'CAPTION_RELAY_STATE', connected: true, message: 'Connected to this call room.' });
+}
+
+function sendCallCaption({ isFinal, tokens, text, utteranceId }) {
+  if (callSocket?.readyState !== WebSocket.OPEN) return;
+  callSocket.send(JSON.stringify({
+    type: isFinal ? 'caption_final' : 'caption_interim',
+    utterance_id: utteranceId || '',
+    tokens: tokens || [],
+    text: text || '',
+  }));
 }
 
 function connectRecognitionSocket(mode) {
@@ -152,15 +211,14 @@ function connectRecognitionSocket(mode) {
         message: recognitionMode === 'words' ? 'Connected · sign one of 590 trained words' : 'Connected · hold one A–Z sign in view',
       });
       const prompt = recognitionMode === 'words' ? 'Sign one ISL word' : 'Show an A–Z sign';
-      const recognitionStatus = recognitionMode === 'words' ? 'SignBridge · recognizing ISL words' : 'SignBridge · recognizing letters';
+      const recognitionStatus = recognitionMode === 'words'
+        ? `SignBridge · recognizing ISL words (${captureSource})`
+        : `SignBridge · recognizing letters (${captureSource})`;
       sendToOverlay(activeTabId, {
         type: 'SIGNBRIDGE_CAPTION',
-        text: letterBuffer || prompt,
+        text: displayCaptionText() || prompt,
         status: recognitionStatus,
       }).catch(() => {});
-      if (captionSocket?.readyState === WebSocket.OPEN) {
-        captionSocket.send(JSON.stringify({ type: 'caption', text: letterBuffer }));
-      }
       if (!settled) {
         settled = true;
         resolve();
@@ -171,7 +229,34 @@ function connectRecognitionSocket(mode) {
       frameInFlight = false;
       try {
         const result = JSON.parse(event.data);
-        if (recognitionMode === 'words' && !result.ready) return;
+        if (recognitionMode === 'words') {
+          if (result.utterance_final && result.utterance_text) {
+            const finalText = String(result.english_text || result.utterance_text);
+            if (!finalizedSentences.length || finalizedSentences[finalizedSentences.length - 1] !== finalText) {
+              finalizedSentences.push(finalText);
+              if (finalizedSentences.length > 3) finalizedSentences = finalizedSentences.slice(-3);
+            }
+            currentInterimText = '';
+            letterBuffer = displayCaptionText();
+            sendToOverlay(activeTabId, {
+              type: 'SIGNBRIDGE_CAPTION',
+              text: letterBuffer,
+              status: currentCaptionStatus(),
+            }).catch(() => {});
+            notifyPopup({ type: 'CAPTION_TEXT', text: letterBuffer });
+            sendCallCaption({
+              isFinal: true,
+              tokens: result.utterance_tokens || [],
+              text: finalText,
+              utteranceId: result.utterance_id,
+            });
+            noHandFrames = 3;
+            lastLetter = '';
+            return;
+          }
+          if (!result.ready) return;
+        }
+
         if (!result.detected || !result.label) {
           noHandFrames += 1;
           candidate = '';
@@ -186,9 +271,24 @@ function connectRecognitionSocket(mode) {
           ? (result.final ? 1 : 2)
           : (Number(result.confidence_margin) >= 1 ? 2 : 4);
         if (candidateFrames >= neededFrames && !lastLetter) {
-          letterBuffer += recognitionMode === 'words'
-            ? `${letterBuffer && !letterBuffer.endsWith(' ') ? ' ' : ''}${candidate}`
-            : candidate;
+          if (recognitionMode === 'words') {
+            if (result.utterance_text) {
+              currentInterimText = String(result.english_text || result.utterance_text);
+              activeUtteranceId = String(result.utterance_id || '');
+            } else {
+              currentInterimText = currentInterimText ? `${currentInterimText} ${candidate}` : candidate;
+            }
+            letterBuffer = displayCaptionText();
+            sendCallCaption({
+              isFinal: false,
+              tokens: result.utterance_tokens || [candidate],
+              text: currentInterimText,
+              utteranceId: activeUtteranceId,
+            });
+          } else {
+            letterBuffer += candidate;
+            sendCallCaption({ isFinal: false, tokens: [], text: letterBuffer, utteranceId: '' });
+          }
           lastLetter = candidate;
           sendToOverlay(activeTabId, {
             type: 'SIGNBRIDGE_CAPTION',
@@ -196,9 +296,6 @@ function connectRecognitionSocket(mode) {
             status: currentCaptionStatus(),
           }).catch(() => {});
           notifyPopup({ type: 'CAPTION_TEXT', text: letterBuffer });
-          if (captionSocket?.readyState === WebSocket.OPEN) {
-            captionSocket.send(JSON.stringify({ type: 'caption', text: letterBuffer }));
-          }
           if (result.final) {
             noHandFrames = 3;
             lastLetter = '';
@@ -238,25 +335,30 @@ function connectRecognitionSocket(mode) {
   });
 }
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === 'GET_SIGNBRIDGE_STATE') {
     sendResponse({
       running: isRunning,
       paused: isPaused,
       mode: recognitionMode,
-      captionText: letterBuffer,
+      roomCode: currentRoomCode,
+      captureSource,
+      captionText: displayCaptionText(),
     });
     return true;
   }
 
-  if (message.type === 'JOIN_AUTO_CAPTIONS') {
+  if (message.type === 'JOIN_CALL_ROOM' || message.type === 'JOIN_AUTO_CAPTIONS') {
     (async () => {
       try {
         const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-        await joinCallCaptions(tab, { showOverlay: message.showOverlay !== false });
-        sendResponse({ ok: true });
+        await joinCallRoom(tab, {
+          roomCode: message.roomCode || '',
+          showOverlay: message.showOverlay !== false,
+        });
+        sendResponse({ ok: true, roomCode: currentRoomCode });
       } catch (error) {
-        sendResponse({ ok: false, error: error.message || 'Could not join captions.' });
+        sendResponse({ ok: false, error: error.message || 'Could not join call room.' });
       }
     })();
     return true;
@@ -266,7 +368,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       try {
         const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-        await joinCallCaptions(tab, { showOverlay: false });
+        await joinCallRoom(tab, { roomCode: message.roomCode || '', showOverlay: false });
         const result = await new Promise((resolve) => {
           const timeout = setTimeout(() => {
             if (pendingInviteResolve) {
@@ -278,7 +380,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             clearTimeout(timeout);
             resolve(payload);
           };
-          captionSocket.send(JSON.stringify({ type: 'invite', language: 'English' }));
+          callSocket.send(JSON.stringify({ type: 'invite', language: 'English' }));
         });
         sendResponse(result);
       } catch (error) {
@@ -293,12 +395,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (activeTabId) {
       sendToOverlay(activeTabId, {
         type: 'SIGNBRIDGE_CAPTION',
-        text: letterBuffer || 'Waiting for live captions…',
+        text: displayCaptionText() || 'Waiting for live captions…',
         status: 'Live English captions enabled',
       }).catch(() => {});
     }
-    if (captionSocket?.readyState === WebSocket.OPEN) {
-      captionSocket.send(JSON.stringify({ type: 'invite_accepted' }));
+    if (callSocket?.readyState === WebSocket.OPEN) {
+      callSocket.send(JSON.stringify({ type: 'invite_accepted' }));
     }
     sendResponse({ ok: true });
     return true;
@@ -316,18 +418,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
         if (!tab?.id) throw new Error('No active call tab was found.');
         letterBuffer = '';
+        finalizedSentences = [];
+        currentInterimText = '';
+        activeUtteranceId = '';
         candidate = '';
         candidateFrames = 0;
         lastLetter = '';
         noHandFrames = 0;
         frameInFlight = false;
         isPaused = false;
-        await joinCallCaptions(tab, { showOverlay: true });
+        await joinCallRoom(tab, { roomCode: message.roomCode || '', showOverlay: true });
         await ensureOffscreen();
-        const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: activeTabId });
-        await chrome.runtime.sendMessage({ type: 'OFFSCREEN_START', streamId });
+
+        let fallbackStreamId = '';
+        try {
+          fallbackStreamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: activeTabId });
+        } catch {
+          fallbackStreamId = '';
+        }
+
+        const startResult = await chrome.runtime.sendMessage({
+          type: 'OFFSCREEN_START',
+          source: message.captureSource || 'camera',
+          streamId: fallbackStreamId,
+        });
+        if (!startResult?.ok) {
+          throw new Error(startResult?.error || 'Could not start signer camera or call capture.');
+        }
+        captureSource = startResult.activeSource || 'camera';
         await connectRecognitionSocket(message.mode);
-        sendResponse({ ok: true });
+        sendResponse({ ok: true, captureSource, usingLandmarks: Boolean(startResult.usingLandmarks) });
       } catch (error) {
         isRunning = false;
         chrome.runtime.sendMessage({ type: 'OFFSCREEN_STOP' }).catch(() => {});
@@ -360,6 +480,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'OFFSCREEN_LANDMARK_FRAME' && recognitionSocket?.readyState === WebSocket.OPEN) {
+    if (!frameInFlight && !isPaused) {
+      frameInFlight = true;
+      recognitionSocket.send(JSON.stringify({
+        type: 'landmark_frame',
+        vector: message.vector ?? null,
+        detected_hands: Number(message.detectedHands || 0),
+      }));
+    }
+    sendResponse({ accepted: true });
+    return true;
+  }
+
   if (message.type === 'OFFSCREEN_FRAME' && recognitionSocket?.readyState === WebSocket.OPEN) {
     if (!frameInFlight && !isPaused) {
       const bytes = Uint8Array.from(atob(message.frame), (char) => char.charCodeAt(0));
@@ -375,7 +508,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (activeTabId) {
       sendToOverlay(activeTabId, {
         type: 'SIGNBRIDGE_CAPTION',
-        text: letterBuffer || (recognitionMode === 'words' ? 'Sign one ISL word' : 'Show an A–Z sign'),
+        text: displayCaptionText() || (recognitionMode === 'words' ? 'Sign one ISL word' : 'Show an A–Z sign'),
         status: currentCaptionStatus(),
       }).catch(() => {});
     }
@@ -387,9 +520,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const closingRecognition = recognitionSocket;
     recognitionSocket = null;
     closingRecognition?.close();
-    captionSocket?.close();
-    captionSocket = null;
-    captionRoomId = '';
+    stopPingLoop();
+    callSocket?.close();
+    callSocket = null;
+    currentRoomId = '';
     isRunning = false;
     isPaused = false;
     captionsVisible = false;
@@ -404,21 +538,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'APPEND_SPACE') {
     letterBuffer += ' ';
+    if (currentInterimText) currentInterimText += ' ';
     if (activeTabId) {
       sendToOverlay(activeTabId, {
         type: 'SIGNBRIDGE_CAPTION',
-        text: letterBuffer,
+        text: displayCaptionText(),
         status: currentCaptionStatus(),
       }).catch(() => {});
     }
-    if (captionSocket?.readyState === WebSocket.OPEN) {
-      captionSocket.send(JSON.stringify({ type: 'caption', text: letterBuffer }));
-    }
+    sendCallCaption({ isFinal: false, tokens: [], text: displayCaptionText(), utteranceId: activeUtteranceId });
     return true;
   }
 
   if (message.type === 'CLEAR_CAPTION') {
     letterBuffer = '';
+    finalizedSentences = [];
+    currentInterimText = '';
+    if (recognitionSocket?.readyState === WebSocket.OPEN && recognitionMode === 'words') {
+      recognitionSocket.send(JSON.stringify({ type: 'reset' }));
+    }
     if (activeTabId) {
       sendToOverlay(activeTabId, {
         type: 'SIGNBRIDGE_CAPTION',
@@ -426,9 +564,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         status: currentCaptionStatus(),
       }).catch(() => {});
     }
-    if (captionSocket?.readyState === WebSocket.OPEN) {
-      captionSocket.send(JSON.stringify({ type: 'caption', text: '' }));
-    }
+    sendCallCaption({ isFinal: true, tokens: [], text: '', utteranceId: '' });
     return true;
   }
 });

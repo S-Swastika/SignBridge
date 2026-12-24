@@ -5,6 +5,7 @@
 
 # Python and model artifacts
 __pycache__/
+.pytest_cache/
 *.py[cod]
 *.pt
 *.pth

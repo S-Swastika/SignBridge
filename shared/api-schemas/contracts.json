@@ -1,0 +1,99 @@
+{
+  "version": "0.2.0",
+  "rest": {
+    "auth": [
+      "POST /api/auth/register",
+      "POST /api/auth/login",
+      "GET /api/auth/me"
+    ],
+    "user": [
+      "GET /api/me/settings",
+      "PUT /api/me/settings",
+      "GET /api/me/dictionary",
+      "POST /api/me/dictionary",
+      "PATCH /api/me/dictionary/{entry_id}",
+      "DELETE /api/me/dictionary/{entry_id}",
+      "GET /api/me/history",
+      "POST /api/me/history",
+      "GET /api/me/history/{session_id}",
+      "DELETE /api/me/history/{session_id}",
+      "DELETE /api/me/history"
+    ],
+    "recognition": [
+      "GET /api/recognize/vocabulary",
+      "POST /api/recognize/static",
+      "POST /api/recognize/static-samples",
+      "POST /api/recognize/word-samples"
+    ],
+    "calls": [
+      "POST /api/calls",
+      "GET /api/calls/{room_ref}"
+    ],
+    "translation": [
+      "POST /api/translate/gloss-to-text",
+      "POST /api/translate/text-to-isl"
+    ]
+  },
+  "websockets": {
+    "/api/recognize/live": {
+      "client_binary": "JPEG image bytes",
+      "server_json": {
+        "detected": "boolean",
+        "label": "string|null",
+        "confidence_margin": "number",
+        "detected_hands": "integer",
+        "message": "string"
+      }
+    },
+    "/api/recognize/live-words": {
+      "client_binary": "JPEG image bytes",
+      "client_json": [
+        { "type": "landmarks", "frames": "float[12][128]", "detected_hands": "integer" },
+        { "type": "flush" },
+        { "type": "reset" }
+      ],
+      "server_json": {
+        "ready": "boolean",
+        "detected": "boolean",
+        "label": "string|null",
+        "confidence": "number",
+        "cosine_sim": "number",
+        "final": "boolean",
+        "utterance_id": "string",
+        "utterance_tokens": "string[]",
+        "utterance_text": "string",
+        "utterance_final": "boolean",
+        "english_text": "string",
+        "hindi_text": "string"
+      }
+    },
+    "/api/calls/{room_id}": {
+      "client_events": [
+        { "type": "join", "role": "signer|speaker", "target_language": "English|Hindi" },
+        { "type": "caption_interim", "utterance_id": "string", "tokens": "string[]", "text": "string" },
+        { "type": "caption_final", "utterance_id": "string", "tokens": "string[]", "text": "string" },
+        { "type": "speech_transcript", "text": "string", "source_language": "English|Hindi" },
+        { "type": "avatar_sequence", "text": "string", "isl_glosses": "string[]", "avatar_cues": "object[]" },
+        { "type": "invite", "language": "English" },
+        { "type": "invite_accepted" },
+        { "type": "ping" }
+      ],
+      "server_events": [
+        "room_state",
+        "participant_joined",
+        "participant_left",
+        "caption_interim",
+        "caption_final",
+        "avatar_sequence",
+        "invite",
+        "invite_sent",
+        "invite_accepted",
+        "pong"
+      ]
+    },
+    "/api/captions/auto/{room_id}": {
+      "room_id": "64-char sha256 hex of normalized call URL (legacy extension relay)",
+      "events": ["caption", "invite", "invite_sent", "invite_accepted"]
+    }
+  }
+}

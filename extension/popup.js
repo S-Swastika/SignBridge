@@ -1,11 +1,19 @@
+const API_URL = 'http://127.0.0.1:8000';
+
 const setupView = document.querySelector('#setup-view');
 const liveView = document.querySelector('#live-view');
 const askButton = document.querySelector('#ask-button');
 const liveAskButton = document.querySelector('#live-ask-button');
 const inviteStatus = document.querySelector('#invite-status');
+const createRoomButton = document.querySelector('#create-room-button');
+const createdRoomBanner = document.querySelector('#created-room-banner');
+const createdRoomCode = document.querySelector('#created-room-code');
+const roomCodeInput = document.querySelector('#room-code-input');
+const joinRoomButton = document.querySelector('#join-room-button');
 const startButton = document.querySelector('#start-button');
 const setupStatus = document.querySelector('#setup-status');
 const targetLanguageLabel = document.querySelector('#target-language-label');
+const liveRoomPill = document.querySelector('#live-room-pill');
 const captureButton = document.querySelector('#capture-button');
 const recognitionMode = document.querySelector('#recognition-mode');
 const liveRecognitionMode = document.querySelector('#live-recognition-mode');
@@ -17,6 +25,7 @@ const endButton = document.querySelector('#end-button');
 const backButton = document.querySelector('#back-button');
 const spaceButton = document.querySelector('#space-button');
 const clearButton = document.querySelector('#clear-button');
+
 const DEFAULT_INVITE_NOTE =
   'Local prototype: no published extension install link is available yet. Participants without the unpacked extension will not see an automatic prompt, and you can start translation right away.';
 let isRunning = false;
@@ -38,6 +47,10 @@ function setInviteNote(message, error = false) {
   inviteStatus.classList.toggle('is-error', error);
 }
 
+function normalizedRoomCode() {
+  return roomCodeInput.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+}
+
 function activeMode() {
   return liveView.classList.contains('hidden') ? recognitionMode.value : liveRecognitionMode.value;
 }
@@ -53,8 +66,9 @@ function syncModeSelectors(modeValue) {
   }
 }
 
-function showLive() {
+function showLive(roomCode = '') {
   targetLanguageLabel.textContent = 'English';
+  liveRoomPill.textContent = roomCode ? `Room: ${roomCode}` : 'Auto URL room';
   setupView.classList.add('hidden');
   liveView.classList.remove('hidden');
 }
@@ -75,14 +89,76 @@ function setPauseButton(paused) {
   pauseButton.textContent = isPaused ? 'Resume translation' : 'Ⅱ Pause translation';
 }
 
+async function ensureCameraPermission() {
+  if (!navigator.mediaDevices?.getUserMedia) return 'tab';
+  try {
+    const tempStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: 'user' },
+    });
+    tempStream.getTracks().forEach((track) => track.stop());
+    return 'camera';
+  } catch {
+    return 'tab';
+  }
+}
+
+async function createRoomCode() {
+  createRoomButton.disabled = true;
+  setSetupStatus('');
+  try {
+    const resp = await fetch(`${API_URL}/api/calls`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label: 'Browser call' }),
+    });
+    const body = await resp.json();
+    if (!resp.ok) throw new Error(body.detail || 'Could not create room code.');
+    const code = String(body.room_code || '').toUpperCase();
+    roomCodeInput.value = code;
+    createdRoomCode.textContent = code;
+    createdRoomBanner.classList.remove('hidden');
+    await chrome.storage.local.set({ signbridgeRoomCode: code });
+    const joined = await chrome.runtime.sendMessage({ type: 'JOIN_CALL_ROOM', roomCode: code, showOverlay: false });
+    if (!joined?.ok) setSetupStatus(joined?.error || 'Could not connect to created room.', true);
+  } catch (error) {
+    setSetupStatus(error?.message || 'Could not reach SignBridge backend.', true);
+  } finally {
+    createRoomButton.disabled = false;
+  }
+}
+
+async function joinRoomCode() {
+  const code = normalizedRoomCode();
+  roomCodeInput.value = code;
+  setSetupStatus('');
+  await chrome.storage.local.set({ signbridgeRoomCode: code });
+  const result = await chrome.runtime.sendMessage({
+    type: 'JOIN_CALL_ROOM',
+    roomCode: code,
+    showOverlay: true,
+  });
+  if (!result?.ok) {
+    setSetupStatus(result?.error || 'Could not join call room.', true);
+    return;
+  }
+  setInviteNote(
+    code
+      ? `Joined room ${code}. Captions from SignBridge users in this room will appear over the call.`
+      : 'Connected to this call URL room.',
+    false,
+  );
+}
+
 async function inviteOtherParticipant(triggerButton) {
   const originalLabel = triggerButton.innerHTML;
   triggerButton.disabled = true;
   triggerButton.textContent = 'Sending invite…';
   try {
-    const result = await chrome.runtime.sendMessage({ type: 'INVITE_PARTICIPANT' });
+    const code = normalizedRoomCode();
+    const result = await chrome.runtime.sendMessage({ type: 'INVITE_PARTICIPANT', roomCode: code });
     if (!result?.ok) {
-      const errorMessage = result?.error || 'Could not reach the SignBridge caption server.';
+      const errorMessage = result?.error || 'Could not reach the SignBridge call server.';
       if (liveView.classList.contains('hidden')) {
         setInviteNote(`${errorMessage} You can still start translation once the backend is running.`, true);
       } else {
@@ -92,8 +168,8 @@ async function inviteOtherParticipant(triggerButton) {
     }
     const peers = Number(result.peersNotified || 0);
     const message = peers > 0
-      ? `Invitation sent to ${peers} active SignBridge participant${peers === 1 ? '' : 's'} on this call.`
-      : 'No active SignBridge extension was detected in this call room yet. Local prototype: participants need the unpacked extension active on this call tab to receive a prompt. You can start translation right away.';
+      ? `Invitation sent to ${peers} active SignBridge participant${peers === 1 ? '' : 's'} in this call room.`
+      : 'No active SignBridge extension was detected in this call room yet. Local prototype: participants need the unpacked extension active on their call tab (and matching room code if used) to receive a prompt. You can start translation right away.';
     if (liveView.classList.contains('hidden')) {
       setInviteNote(message, false);
     } else {
@@ -105,20 +181,30 @@ async function inviteOtherParticipant(triggerButton) {
   }
 }
 
+createRoomButton.addEventListener('click', createRoomCode);
+joinRoomButton.addEventListener('click', joinRoomCode);
 askButton.addEventListener('click', () => inviteOtherParticipant(askButton));
 liveAskButton.addEventListener('click', () => inviteOtherParticipant(liveAskButton));
 
 startButton.addEventListener('click', async () => {
   const mode = recognitionMode.value;
+  const code = normalizedRoomCode();
   setSetupStatus('');
   startButton.disabled = true;
   startButton.textContent = 'Starting…';
+  const captureSource = await ensureCameraPermission();
   await chrome.storage.local.set({
     signbridgeTargetLanguage: 'English',
     signbridgeSessionOpen: true,
     signbridgeRecognitionMode: mode,
+    signbridgeRoomCode: code,
   });
-  const result = await chrome.runtime.sendMessage({ type: 'START_SIGNBRIDGE', mode });
+  const result = await chrome.runtime.sendMessage({
+    type: 'START_SIGNBRIDGE',
+    mode,
+    roomCode: code,
+    captureSource,
+  });
   if (!result?.ok) {
     startButton.disabled = false;
     startButton.innerHTML = 'Start translation <span aria-hidden="true">→</span>';
@@ -139,7 +225,14 @@ captureButton.addEventListener('click', async () => {
   }
   captureButton.disabled = true;
   captureButton.textContent = 'Connecting…';
-  const result = await chrome.runtime.sendMessage({ type: 'START_SIGNBRIDGE', mode: liveRecognitionMode.value });
+  const captureSource = await ensureCameraPermission();
+  const code = normalizedRoomCode();
+  const result = await chrome.runtime.sendMessage({
+    type: 'START_SIGNBRIDGE',
+    mode: liveRecognitionMode.value,
+    roomCode: code,
+    captureSource,
+  });
   if (!result?.ok) {
     setCaptureButton(false);
     status(result?.error || 'Could not start recognition.', true);
@@ -215,6 +308,7 @@ async function initPopup() {
     'signbridgeSessionOpen',
     'signbridgeRunning',
     'signbridgeRecognitionMode',
+    'signbridgeRoomCode',
   ]);
   let runtimeState = null;
   try {
@@ -226,9 +320,15 @@ async function initPopup() {
   const mode = runtimeState?.mode || storageState.signbridgeRecognitionMode || 'words';
   syncModeSelectors(mode);
 
+  const roomCode = runtimeState?.roomCode || storageState.signbridgeRoomCode || '';
+  if (roomCode) {
+    roomCodeInput.value = roomCode;
+    createdRoomCode.textContent = roomCode;
+  }
+
   const running = Boolean(runtimeState?.running ?? storageState.signbridgeRunning);
   if (running || storageState.signbridgeSessionOpen) {
-    showLive();
+    showLive(roomCode);
     isRunning = running;
     setCaptureButton(isRunning);
     setPauseButton(Boolean(runtimeState?.paused));
@@ -236,10 +336,15 @@ async function initPopup() {
       caption.textContent = runtimeState.captionText;
       caption.classList.add('has-letters');
     }
-    status(isRunning ? 'Live English captions are running over the call tab.' : 'Ready. Start live recognition; captions will appear over the call tab.');
+    const sourceLabel = runtimeState?.captureSource === 'camera' ? 'camera landmarks' : 'call capture';
+    status(
+      isRunning
+        ? `Live English captions are running (${sourceLabel}).`
+        : 'Ready. Start live recognition; captions will appear over the call tab.',
+    );
   } else {
     showSetup();
-    chrome.runtime.sendMessage({ type: 'JOIN_AUTO_CAPTIONS', showOverlay: false }).catch(() => {});
+    chrome.runtime.sendMessage({ type: 'JOIN_CALL_ROOM', roomCode, showOverlay: false }).catch(() => {});
   }
 }
 
