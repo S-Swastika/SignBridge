@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 router = APIRouter(prefix="/api/recognize", tags=["recognition"])
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 ROOT = Path(__file__).resolve().parents[3]
-SAMPLES_ROOT = ROOT / "data" / "interim" / "webcam_samples"
+SAMPLES_ROOT = ROOT / "datasets" / "interim" / "webcam_samples"
 FEATURES_CSV = SAMPLES_ROOT / "features.csv"
 FEATURE_COLUMNS = [f"f{i:03d}" for i in range(128)]
 SAMPLE_WRITE_LOCK = threading.Lock()
@@ -121,5 +121,69 @@ async def recognize_live(websocket: WebSocket) -> None:
                 await websocket.send_json(result)
             except ValueError as error:
                 await websocket.send_json({"detected": False, "label": None, "message": str(error)})
+    except WebSocketDisconnect:
+        return
+
+
+@router.websocket("/live-words")
+async def recognize_live_words(websocket: WebSocket) -> None:
+    """Recognize a rolling 12-frame window using the focused word model."""
+    from collections import deque
+    import numpy as np
+
+    await websocket.accept()
+    static = websocket.app.state.static_recognizer
+    word_model = websocket.app.state.word_recognizer
+    max_history = word_model.frames * 2
+    min_flush_frames = max(6, word_model.frames // 2)
+    window: deque[list[float]] = deque(maxlen=max_history)
+    misses = 0
+    emitted_in_segment = 0
+
+    def sample_window(frames_list: list[list[float]]) -> list[list[float]]:
+        indices = np.linspace(0, len(frames_list) - 1, word_model.frames, dtype=int)
+        return [frames_list[int(i)] for i in indices]
+
+    try:
+        while True:
+            frame = await websocket.receive_bytes()
+            if len(frame) > MAX_UPLOAD_BYTES:
+                await websocket.send_json({"ready": False, "detected": False, "label": None, "message": "Frame too large."})
+                continue
+            try:
+                features, hands = await run_in_threadpool(static.extract_features, frame)
+                if features is None:
+                    misses += 1
+                    if misses < 3 and window:
+                        await websocket.send_json({"ready": False, "detected": False, "label": None, "detected_hands": 0})
+                        continue
+                    if emitted_in_segment < 2 and len(window) >= min_flush_frames:
+                        prediction = await run_in_threadpool(word_model.predict, sample_window(list(window)))
+                        prediction["detected_hands"] = 0
+                        prediction["final"] = True
+                        window.clear()
+                        misses = 0
+                        emitted_in_segment = 0
+                        await websocket.send_json(prediction)
+                        continue
+                    window.clear()
+                    emitted_in_segment = 0
+                    await websocket.send_json({"ready": True, "detected": False, "label": None, "detected_hands": 0})
+                    continue
+                misses = 0
+                window.append(features)
+                if len(window) < word_model.frames:
+                    await websocket.send_json({"ready": False, "detected": True, "label": None, "detected_hands": hands})
+                    continue
+                prediction = await run_in_threadpool(word_model.predict, sample_window(list(window)))
+                if prediction.get("detected"):
+                    emitted_in_segment += 1
+                prediction["detected_hands"] = hands
+                await websocket.send_json(prediction)
+            except ValueError as error:
+                window.clear()
+                misses = 0
+                emitted_in_segment = 0
+                await websocket.send_json({"ready": True, "detected": False, "label": None, "message": str(error)})
     except WebSocketDisconnect:
         return

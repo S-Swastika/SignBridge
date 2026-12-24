@@ -18,10 +18,10 @@ from landmark_features import FEATURE_COUNT, MAX_HANDS, features_for_result
 
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST = ROOT / "data" / "processed" / "realsign_static" / "manifest.csv"
+MANIFEST = ROOT / "datasets" / "processed" / "realsign_static" / "manifest.csv"
 MODEL = ROOT / "ai" / "assets" / "hand_landmarker.task"
-OUTPUT = ROOT / "data" / "processed" / "realsign_static" / "landmarks.csv"
-SUMMARY = ROOT / "data" / "processed" / "realsign_static" / "landmark_summary.json"
+OUTPUT = ROOT / "datasets" / "processed" / "realsign_static" / "landmarks.csv"
+SUMMARY = ROOT / "datasets" / "processed" / "realsign_static" / "landmark_summary.json"
 def main() -> None:
     if not MANIFEST.is_file():
         raise SystemExit(f"Manifest not found: {MANIFEST}; run prepare_static_dataset.py first")

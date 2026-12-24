@@ -1,7 +1,7 @@
 # Raw and derived datasets are large and should stay outside Git.
-/data/raw/
-/data/processed/
-/data/interim/
+/datasets/raw/
+/datasets/processed/
+/datasets/interim/
 
 # Python and model artifacts
 __pycache__/

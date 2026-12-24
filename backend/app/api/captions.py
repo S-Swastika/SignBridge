@@ -26,7 +26,36 @@ async def automatic_captions_socket(websocket: WebSocket, room_id: str) -> None:
             await websocket.send_json({"type": "caption", "text": current_text})
         while True:
             message = await websocket.receive_json()
-            if message.get("type") != "caption":
+            if not isinstance(message, dict):
+                continue
+            msg_type = message.get("type")
+            if msg_type == "invite":
+                payload = {"type": "invite", "language": "English"}
+                async with ROOM_LOCK:
+                    room = ROOMS.get(room_id)
+                    peers = tuple(room["connections"]) if room else ()
+                notified = 0
+                for peer in peers:
+                    if peer is not websocket:
+                        try:
+                            await peer.send_json(payload)
+                            notified += 1
+                        except Exception:
+                            pass
+                await websocket.send_json({"type": "invite_sent", "peers_notified": notified})
+                continue
+            if msg_type == "invite_accepted":
+                async with ROOM_LOCK:
+                    room = ROOMS.get(room_id)
+                    peers = tuple(room["connections"]) if room else ()
+                for peer in peers:
+                    if peer is not websocket:
+                        try:
+                            await peer.send_json({"type": "invite_accepted"})
+                        except Exception:
+                            pass
+                continue
+            if msg_type != "caption":
                 continue
             payload = {"type": "caption", "text": str(message.get("text", ""))[:512]}
             async with ROOM_LOCK:

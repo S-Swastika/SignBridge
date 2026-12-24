@@ -3,7 +3,7 @@
 Run from the repository root:
     python3 ai/recognition/prepare_static_dataset.py
 
-The raw download is read only. Outputs are written under data/processed/ and
+    The raw download is read only. Outputs are written under datasets/processed/ and
 are ignored by Git. This split is image-disjoint, not signer-independent.
 """
 
@@ -19,8 +19,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "data" / "raw" / "realsign"
-OUTPUT = ROOT / "data" / "processed" / "realsign_static"
+SOURCE = ROOT / "datasets" / "raw" / "realsign"
+OUTPUT = ROOT / "datasets" / "processed" / "realsign_static"
 SEED = 20261220
 TRAIN_FRACTION = 0.70
 VALIDATION_FRACTION = 0.15

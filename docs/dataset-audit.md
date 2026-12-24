@@ -3,7 +3,7 @@
 ## Scope
 
 Audited the extracted `Training`, `Validation`, and `Testing` class folders
-under `data/raw/realsign/`. Checked file counts, JPEG signatures and dimensions,
+under `datasets/raw/realsign/`. Checked file counts, JPEG signatures and dimensions,
 exact SHA-256 duplicates, and ZIP integrity. The `Letters` reference folder was
 counted separately. Raw files were left unchanged.
 
@@ -26,14 +26,14 @@ counted separately. Raw files were left unchanged.
   99 between Training and Validation, 611 between Training and Testing, and 1
   between Validation and Testing. No cross split exact duplicate had conflicting
   labels. Exact duplicates also occur within splits.
-- `unzip -t data/raw/realsign/Dataset.zip` completed with no archive errors.
+- `unzip -t datasets/raw/realsign/Dataset.zip` completed with no archive errors.
 - The source describes four signers but does not map signers to splits.
 
 ## Cleanup applied
 
 The raw dataset remains unchanged. Run
 `python3 ai/recognition/prepare_static_dataset.py` to regenerate the clean
-manifest under `data/processed/realsign_static/`. The script pools all three
+manifest under `datasets/processed/realsign_static/`. The script pools all three
 source splits, excludes files without a valid JPEG frame header, deduplicates
 by exact SHA-256, and deterministically assigns each remaining image once to a
 stratified 70/15/15 train/validation/test split. The generated manifest has

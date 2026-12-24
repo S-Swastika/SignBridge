@@ -118,4 +118,12 @@ h1 em { color: #108675; font-style: normal; }
 .join-row input { min-width: 0; height: 34px; flex: 1; padding: 0 9px; border: 1px solid #dce6e1; border-radius: 7px; color: #283a33; background: #fff; font: 600 10px 'DM Sans', sans-serif; letter-spacing: .08em; }
 .join-button { padding: 0 12px; border: 1px solid #cfe2d9; border-radius: 7px; color: #0b7664; background: #fff; font-size: 10px; font-weight: 700; cursor: pointer; }
 
+.fixed-language-row { display: flex; height: 41px; align-items: center; gap: 9px; padding: 0 11px; border: 1px solid #dce6e1; border-radius: 9px; background: #f8fbfa; color: var(--ink); font-size: 12px; font-weight: 600; }
+.fixed-badge { margin-left: auto; color: #71827b; font-size: 10px; font-weight: 500; }
+.mode-label { margin-top: 12px; }
+.language-card .mode-select { margin-bottom: 0; height: 41px; padding: 0 11px; border: 1px solid #dce6e1; border-radius: 9px; background: #fcfdfc; font-size: 12px; font-weight: 600; }
+.participant-invite-block { margin-top: 13px; padding-top: 12px; border-top: 1px solid #e9efec; }
+.invite-note { margin: 8px 2px 0; color: #73827a; font-size: 9.5px; line-height: 1.45; }
+.invite-note.is-error { color: #a64d43; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+.mode-select { width: 100%; margin: 0 0 10px; padding: 11px 13px; border: 1px solid var(--line, #d8e5df); border-radius: 12px; background: #fff; color: #23453d; font: inherit; }
