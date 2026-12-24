@@ -11,7 +11,7 @@ Mendeley rows are given weight 1.0. The locally confirmed webcam examples are
 given weight 20.0 so they have more influence on the user's camera domain. The
 Mendeley data is not used in validation or test scoring.
 The source page restricts use to research; see
-`data/raw/mendeley_static_isl/README.md` for attribution and terms notes.
+`datasets/raw/mendeley_static_isl/README.md` for attribution and terms notes.
 
 ## 1. Prepare the hand landmark model
 
@@ -26,7 +26,7 @@ From the repository root, with the project virtual environment active:
 python ai/recognition/extract_landmarks.py
 ```
 
-This writes `data/processed/realsign_static/landmarks.csv` and
+This writes `datasets/processed/realsign_static/landmarks.csv` and
 `landmark_summary.json`. The CSV includes a status for each image so landmark
 detection coverage can be checked before training.
 
@@ -38,9 +38,9 @@ python ai/recognition/train_landmark_svm.py
 
 The trainer fits on `train`, reports validation and held-out test accuracy and
 macro F1, and writes per-letter metrics, confusion matrices, and a local model
-under `data/processed/realsign_static/`. The original raw dataset is not used
+under `datasets/processed/realsign_static/`. The original raw dataset is not used
 as a separate split. When
-`data/processed/mendeley_static_isl/alphabet_landmarks.csv` exists, detected
+`datasets/processed/mendeley_static_isl/alphabet_landmarks.csv` exists, detected
 Mendeley alphabet rows are added to training automatically.
 
 ## First run
@@ -67,7 +67,7 @@ confirm or correct the label. The gate does not require the model to predict
 the same letter repeatedly, so unstable predictions still reach review. Only a
 confirmed or corrected candidate is saved.
 Confirmed images and landmark features stay under the ignored local path
-`data/interim/webcam_samples/`; streamed frames are not saved automatically.
+`datasets/interim/webcam_samples/`; streamed frames are not saved automatically.
 Use a separate signer ID for each person and a new session ID for each
 collection session. Vary hand position, angle, distance, and lighting. After
 collecting examples, retrain with

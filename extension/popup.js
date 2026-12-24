@@ -1,47 +1,246 @@
 const setupView = document.querySelector('#setup-view');
 const liveView = document.querySelector('#live-view');
 const askButton = document.querySelector('#ask-button');
-const choiceWaiting = document.querySelector('#choice-waiting');
-const languageOptions = document.querySelector('#language-options');
+const liveAskButton = document.querySelector('#live-ask-button');
+const inviteStatus = document.querySelector('#invite-status');
 const startButton = document.querySelector('#start-button');
+const setupStatus = document.querySelector('#setup-status');
 const targetLanguageLabel = document.querySelector('#target-language-label');
 const captureButton = document.querySelector('#capture-button');
+const recognitionMode = document.querySelector('#recognition-mode');
+const liveRecognitionMode = document.querySelector('#live-recognition-mode');
 const captureStatus = document.querySelector('#capture-status');
 const caption = document.querySelector('#translation-caption');
+const captionKicker = document.querySelector('#caption-kicker');
 const pauseButton = document.querySelector('#pause-button');
 const endButton = document.querySelector('#end-button');
 const backButton = document.querySelector('#back-button');
 const spaceButton = document.querySelector('#space-button');
 const clearButton = document.querySelector('#clear-button');
-let selectedLanguage = '';
+const DEFAULT_INVITE_NOTE =
+  'Local prototype: no published extension install link is available yet. Participants without the unpacked extension will not see an automatic prompt, and you can start translation right away.';
 let isRunning = false;
+let isPaused = false;
 
-function status(message, error = false) { captureStatus.textContent = message; captureStatus.classList.toggle('is-error', error); }
-function showLive(language) { selectedLanguage = language; targetLanguageLabel.textContent = language; setupView.classList.add('hidden'); liveView.classList.remove('hidden'); }
-function showSetup() { liveView.classList.add('hidden'); setupView.classList.remove('hidden'); }
-askButton.addEventListener('click', () => { choiceWaiting.classList.add('hidden'); languageOptions.classList.remove('hidden'); askButton.innerHTML = '<span aria-hidden="true">↗</span> Choose the participant language'; askButton.disabled = true; });
-languageOptions.addEventListener('click', (event) => { const choice = event.target.closest('[data-language]'); if (!choice) return; selectedLanguage = choice.dataset.language; languageOptions.querySelectorAll('[data-language]').forEach((button) => { button.classList.toggle('selected', button === choice); button.setAttribute('aria-pressed', String(button === choice)); }); askButton.innerHTML = `<span aria-hidden="true">✓</span> Selected: ${selectedLanguage}`; startButton.disabled = false; });
+function status(message, error = false) {
+  captureStatus.textContent = message;
+  captureStatus.classList.toggle('is-error', error);
+}
+
+function setSetupStatus(message = '', error = false) {
+  setupStatus.textContent = message;
+  setupStatus.classList.toggle('hidden', !message);
+  setupStatus.classList.toggle('is-error', error);
+}
+
+function setInviteNote(message, error = false) {
+  inviteStatus.textContent = message;
+  inviteStatus.classList.toggle('is-error', error);
+}
+
+function activeMode() {
+  return liveView.classList.contains('hidden') ? recognitionMode.value : liveRecognitionMode.value;
+}
+
+function syncModeSelectors(modeValue) {
+  const normalized = modeValue === 'alphabet' ? 'alphabet' : 'words';
+  recognitionMode.value = normalized;
+  liveRecognitionMode.value = normalized;
+  const words = normalized === 'words';
+  captionKicker.textContent = words ? 'RECOGNIZED ISL WORDS' : 'RECOGNIZED ISL LETTERS';
+  if (!caption.classList.contains('has-letters')) {
+    caption.textContent = words ? 'Your recognized ISL words will appear here.' : 'Your recognized A–Z letters will appear here.';
+  }
+}
+
+function showLive() {
+  targetLanguageLabel.textContent = 'English';
+  setupView.classList.add('hidden');
+  liveView.classList.remove('hidden');
+}
+
+function showSetup() {
+  liveView.classList.add('hidden');
+  setupView.classList.remove('hidden');
+}
+
+function setCaptureButton(running) {
+  captureButton.disabled = false;
+  captureButton.textContent = running ? 'Stop live recognition' : 'Start live recognition';
+  captureButton.classList.toggle('is-running', running);
+}
+
+function setPauseButton(paused) {
+  isPaused = Boolean(paused);
+  pauseButton.textContent = isPaused ? 'Resume translation' : 'Ⅱ Pause translation';
+}
+
+async function inviteOtherParticipant(triggerButton) {
+  const originalLabel = triggerButton.innerHTML;
+  triggerButton.disabled = true;
+  triggerButton.textContent = 'Sending invite…';
+  try {
+    const result = await chrome.runtime.sendMessage({ type: 'INVITE_PARTICIPANT' });
+    if (!result?.ok) {
+      const errorMessage = result?.error || 'Could not reach the SignBridge caption server.';
+      if (liveView.classList.contains('hidden')) {
+        setInviteNote(`${errorMessage} You can still start translation once the backend is running.`, true);
+      } else {
+        status(errorMessage, true);
+      }
+      return;
+    }
+    const peers = Number(result.peersNotified || 0);
+    const message = peers > 0
+      ? `Invitation sent to ${peers} active SignBridge participant${peers === 1 ? '' : 's'} on this call.`
+      : 'No active SignBridge extension was detected in this call room yet. Local prototype: participants need the unpacked extension active on this call tab to receive a prompt. You can start translation right away.';
+    if (liveView.classList.contains('hidden')) {
+      setInviteNote(message, false);
+    } else {
+      status(message, false);
+    }
+  } finally {
+    triggerButton.disabled = false;
+    triggerButton.innerHTML = originalLabel;
+  }
+}
+
+askButton.addEventListener('click', () => inviteOtherParticipant(askButton));
+liveAskButton.addEventListener('click', () => inviteOtherParticipant(liveAskButton));
+
 startButton.addEventListener('click', async () => {
-  if (!selectedLanguage) return;
-  await chrome.storage.local.set({ signbridgeTargetLanguage: selectedLanguage, signbridgeSessionOpen: true, signbridgeRunning: false });
-  showLive(selectedLanguage);
-  status('Joining this call’s automatic caption stream…');
-  const result = await chrome.runtime.sendMessage({ type: 'JOIN_AUTO_CAPTIONS' });
-  status(result?.ok ? 'Connected. Captions from another SignBridge participant will appear over the call.' : (result?.error || 'Could not join this call’s captions.'), !result?.ok);
+  const mode = recognitionMode.value;
+  setSetupStatus('');
+  startButton.disabled = true;
+  startButton.textContent = 'Starting…';
+  await chrome.storage.local.set({
+    signbridgeTargetLanguage: 'English',
+    signbridgeSessionOpen: true,
+    signbridgeRecognitionMode: mode,
+  });
+  const result = await chrome.runtime.sendMessage({ type: 'START_SIGNBRIDGE', mode });
+  if (!result?.ok) {
+    startButton.disabled = false;
+    startButton.innerHTML = 'Start translation <span aria-hidden="true">→</span>';
+    setSetupStatus(result?.error || 'Could not start recognition.', true);
+    return;
+  }
+  window.close();
 });
+
 captureButton.addEventListener('click', async () => {
-  if (isRunning) { chrome.runtime.sendMessage({ type: 'STOP_SIGNBRIDGE' }); isRunning = false; setCaptureButton(false); status('Recognition stopped.'); return; }
-  captureButton.disabled = true; captureButton.textContent = 'Connecting…';
-  const result = await chrome.runtime.sendMessage({ type: 'START_SIGNBRIDGE' });
-  if (!result?.ok) { setCaptureButton(false); status(result?.error || 'Could not start recognition.', true); return; }
-  isRunning = true; setCaptureButton(true); status('Connected. Captions are overlaid on the call tab.');
-  await chrome.storage.local.set({ signbridgeRunning: true });
+  if (isRunning) {
+    chrome.runtime.sendMessage({ type: 'STOP_SIGNBRIDGE' });
+    isRunning = false;
+    setCaptureButton(false);
+    setPauseButton(false);
+    status('Recognition stopped.');
+    return;
+  }
+  captureButton.disabled = true;
+  captureButton.textContent = 'Connecting…';
+  const result = await chrome.runtime.sendMessage({ type: 'START_SIGNBRIDGE', mode: liveRecognitionMode.value });
+  if (!result?.ok) {
+    setCaptureButton(false);
+    status(result?.error || 'Could not start recognition.', true);
+    return;
+  }
+  window.close();
 });
-function setCaptureButton(running) { captureButton.disabled = false; captureButton.textContent = running ? 'Stop live recognition' : 'Start live recognition'; captureButton.classList.toggle('is-running', running); }
-pauseButton.addEventListener('click', () => { chrome.runtime.sendMessage({ type: 'PAUSE_SIGNBRIDGE' }); pauseButton.textContent = pauseButton.textContent.includes('Pause') ? 'Resume translation' : 'Ⅱ Pause translation'; });
+
+async function handleModeChange(nextMode) {
+  syncModeSelectors(nextMode);
+  await chrome.storage.local.set({ signbridgeRecognitionMode: nextMode });
+  if (isRunning) {
+    const result = await chrome.runtime.sendMessage({ type: 'SWITCH_RECOGNITION_MODE', mode: nextMode });
+    if (!result?.ok) {
+      status(result?.error || 'Could not switch recognition mode.', true);
+    }
+  }
+}
+
+recognitionMode.addEventListener('change', () => handleModeChange(recognitionMode.value));
+liveRecognitionMode.addEventListener('change', () => handleModeChange(liveRecognitionMode.value));
+
+pauseButton.addEventListener('click', async () => {
+  const result = await chrome.runtime.sendMessage({ type: 'PAUSE_SIGNBRIDGE' });
+  setPauseButton(result?.paused);
+  status(result?.paused ? 'Recognition paused.' : 'Recognition resumed.');
+});
+
 spaceButton.addEventListener('click', () => chrome.runtime.sendMessage({ type: 'APPEND_SPACE' }));
-clearButton.addEventListener('click', () => chrome.runtime.sendMessage({ type: 'CLEAR_CAPTION' }));
-async function endSession() { chrome.runtime.sendMessage({ type: 'STOP_SIGNBRIDGE' }); await chrome.storage.local.remove(['signbridgeTargetLanguage','signbridgeSessionOpen','signbridgeRunning']); isRunning = false; selectedLanguage = ''; startButton.disabled = true; setCaptureButton(false); choiceWaiting.classList.remove('hidden'); languageOptions.classList.add('hidden'); askButton.disabled = false; askButton.innerHTML = '<span aria-hidden="true">↗</span> Ask participant to choose'; caption.textContent = 'Your recognized A–Z letters will appear here.'; showSetup(); }
-endButton.addEventListener('click', endSession); backButton.addEventListener('click', endSession);
-chrome.runtime.onMessage.addListener((message) => { if (message.type === 'RECOGNITION_STATE') { status(message.message, !message.running && /could not|failed|closed/i.test(message.message)); if (message.running !== undefined) { isRunning = message.running; setCaptureButton(isRunning); } } });
-chrome.storage.local.get(['signbridgeTargetLanguage','signbridgeSessionOpen','signbridgeRunning']).then((state) => { if (state.signbridgeSessionOpen && state.signbridgeTargetLanguage) { showLive(state.signbridgeTargetLanguage); isRunning = Boolean(state.signbridgeRunning); setCaptureButton(isRunning); status(isRunning ? 'Live captions are running over the call tab.' : 'Ready. Start live recognition; captions will appear over the call tab.'); } });
+clearButton.addEventListener('click', () => {
+  chrome.runtime.sendMessage({ type: 'CLEAR_CAPTION' });
+  caption.classList.remove('has-letters');
+  syncModeSelectors(activeMode());
+});
+
+async function endSession() {
+  chrome.runtime.sendMessage({ type: 'STOP_SIGNBRIDGE' });
+  await chrome.storage.local.remove(['signbridgeTargetLanguage', 'signbridgeSessionOpen', 'signbridgeRunning']);
+  isRunning = false;
+  setCaptureButton(false);
+  setPauseButton(false);
+  caption.classList.remove('has-letters');
+  setSetupStatus('');
+  setInviteNote(DEFAULT_INVITE_NOTE, false);
+  syncModeSelectors(recognitionMode.value);
+  showSetup();
+}
+
+endButton.addEventListener('click', endSession);
+backButton.addEventListener('click', endSession);
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.type === 'RECOGNITION_STATE') {
+    status(message.message, !message.running && /could not|failed|closed/i.test(message.message));
+    if (message.running !== undefined) {
+      isRunning = message.running;
+      setCaptureButton(isRunning);
+    }
+  }
+  if (message.type === 'CAPTION_TEXT') {
+    if (message.text) {
+      caption.textContent = message.text;
+      caption.classList.add('has-letters');
+    } else {
+      caption.classList.remove('has-letters');
+      syncModeSelectors(activeMode());
+    }
+  }
+});
+
+async function initPopup() {
+  const storageState = await chrome.storage.local.get([
+    'signbridgeSessionOpen',
+    'signbridgeRunning',
+    'signbridgeRecognitionMode',
+  ]);
+  let runtimeState = null;
+  try {
+    runtimeState = await chrome.runtime.sendMessage({ type: 'GET_SIGNBRIDGE_STATE' });
+  } catch {
+    runtimeState = null;
+  }
+
+  const mode = runtimeState?.mode || storageState.signbridgeRecognitionMode || 'words';
+  syncModeSelectors(mode);
+
+  const running = Boolean(runtimeState?.running ?? storageState.signbridgeRunning);
+  if (running || storageState.signbridgeSessionOpen) {
+    showLive();
+    isRunning = running;
+    setCaptureButton(isRunning);
+    setPauseButton(Boolean(runtimeState?.paused));
+    if (runtimeState?.captionText) {
+      caption.textContent = runtimeState.captionText;
+      caption.classList.add('has-letters');
+    }
+    status(isRunning ? 'Live English captions are running over the call tab.' : 'Ready. Start live recognition; captions will appear over the call tab.');
+  } else {
+    showSetup();
+    chrome.runtime.sendMessage({ type: 'JOIN_AUTO_CAPTIONS', showOverlay: false }).catch(() => {});
+  }
+}
+
+initPopup();

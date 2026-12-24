@@ -19,10 +19,10 @@ from sklearn.svm import LinearSVC
 
 
 ROOT = Path(__file__).resolve().parents[2]
-FEATURES = ROOT / "data" / "processed" / "realsign_static" / "landmarks.csv"
-WEBCAM_SAMPLES = ROOT / "data" / "interim" / "webcam_samples" / "features.csv"
-MENDELEY_FEATURES = ROOT / "data" / "processed" / "mendeley_static_isl" / "alphabet_landmarks.csv"
-OUTPUT = ROOT / "data" / "processed" / "realsign_static"
+FEATURES = ROOT / "datasets" / "processed" / "realsign_static" / "landmarks.csv"
+WEBCAM_SAMPLES = ROOT / "datasets" / "interim" / "webcam_samples" / "features.csv"
+MENDELEY_FEATURES = ROOT / "datasets" / "processed" / "mendeley_static_isl" / "alphabet_landmarks.csv"
+OUTPUT = ROOT / "datasets" / "processed" / "realsign_static"
 FEATURE_COLUMNS = [f"f{i:03d}" for i in range(128)]
 # Favor confirmed examples from the app user's camera domain so retraining can
 # adapt to their hand shape and framing while retaining the larger corpora.

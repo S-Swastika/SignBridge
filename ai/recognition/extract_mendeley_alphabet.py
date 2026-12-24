@@ -22,11 +22,11 @@ from landmark_features import FEATURE_COUNT, MAX_HANDS, features_for_result
 
 
 ROOT = Path(__file__).resolve().parents[2]
-ARCHIVE_DIR = ROOT / "data" / "raw" / "mendeley_static_isl"
-OUTPUT_DIR = ROOT / "data" / "processed" / "mendeley_static_isl"
+ARCHIVE_DIR = ROOT / "datasets" / "raw" / "mendeley_static_isl"
+OUTPUT_DIR = ROOT / "datasets" / "processed" / "mendeley_static_isl"
 FEATURES_PATH = OUTPUT_DIR / "alphabet_landmarks.csv"
 SUMMARY_PATH = OUTPUT_DIR / "summary.json"
-BASE_MANIFEST = ROOT / "data" / "processed" / "realsign_static" / "manifest.csv"
+BASE_MANIFEST = ROOT / "datasets" / "processed" / "realsign_static" / "manifest.csv"
 FEATURE_COLUMNS = [f"f{i:03d}" for i in range(FEATURE_COUNT)]
 
 

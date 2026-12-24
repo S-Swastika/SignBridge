@@ -31,7 +31,7 @@ async function startCapture(streamId) {
           await chrome.runtime.sendMessage({ type: 'OFFSCREEN_FRAME', frame: dataUrl.split(',')[1] });
         } finally { pending = false; }
       }, 'image/jpeg', 0.58);
-    }, 140);
+    }, 50);
   } catch (error) {
     chrome.runtime.sendMessage({ type: 'RECOGNITION_STATE', running: false, message: error.message || 'Tab capture failed.' });
   }
