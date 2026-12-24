@@ -14,7 +14,7 @@
           <img class="brand-mark" src="icons/signbridge-48.png" alt="" />
           <span class="brand-name">SignBridge</span>
         </div>
-        <span class="privacy-chip"><i></i> Private by design</span>
+        <span class="privacy-chip"><i></i> On-device landmarks</span>
       </header>
 
       <section id="setup-view" class="view">
@@ -47,6 +47,18 @@
             <option value="alphabet">English alphabet (A–Z)</option>
           </select>
 
+          <div class="share-card">
+            <div class="share-title">Call room pairing (optional)</div>
+            <button type="button" class="ask-button" id="create-room-button"><span aria-hidden="true">+</span> Create 6-letter room code</button>
+            <div class="created-session hidden" id="created-room-banner">
+              Share code: <strong id="created-room-code">------</strong>
+            </div>
+            <div class="join-row">
+              <input id="room-code-input" type="text" maxlength="16" placeholder="Auto-match call URL (or enter code)" aria-label="Room code" />
+              <button type="button" class="join-button" id="join-room-button">Join</button>
+            </div>
+          </div>
+
           <div class="participant-invite-block">
             <div class="participant-heading">
               <span class="participant-icon" aria-hidden="true">
@@ -54,7 +66,7 @@
               </span>
               <div>
                 <strong>Ask the other participant</strong>
-                <small>Optional · invite active SignBridge users in this call to show captions</small>
+                <small>Optional · invite active SignBridge users in this call room to show captions</small>
               </div>
             </div>
             <button type="button" class="ask-button" id="ask-button"><span aria-hidden="true">↗</span> Ask the other participant</button>
@@ -66,7 +78,7 @@
           Start translation <span aria-hidden="true">→</span>
         </button>
         <p class="capture-status hidden" id="setup-status" aria-live="polite"></p>
-        <p class="setup-note"><span aria-hidden="true">✦</span> Starts recognition immediately, displays the caption overlay on your call tab, and closes this popup.</p>
+        <p class="setup-note"><span aria-hidden="true">✦</span> Runs hand landmarks locally in Chrome, shows the caption overlay on your call tab, and closes this popup.</p>
       </section>
 
       <section id="live-view" class="view hidden" aria-live="polite">
@@ -74,14 +86,17 @@
           <div><div class="eyebrow"><span class="live-dot"></span> TRANSLATING LIVE</div><h1>Sign naturally.</h1></div>
           <button type="button" class="close-button" id="back-button" aria-label="Back to setup">×</button>
         </div>
-        <div class="translation-route"><span>ISL gesture</span><b aria-hidden="true">→</b><span id="target-language-label">English</span></div>
+        <div class="translation-route">
+          <span>ISL gesture</span><b aria-hidden="true">→</b><span id="target-language-label">English</span>
+          <span class="room-pill" id="live-room-pill">Auto URL room</span>
+        </div>
         <label class="capture-status" for="live-recognition-mode">Recognition mode</label>
         <select id="live-recognition-mode" class="mode-select">
           <option value="words">ISL word vocabulary (590 signs)</option>
           <option value="alphabet">English alphabet (A–Z)</option>
         </select>
         <button type="button" class="primary-button capture-button" id="capture-button"><span aria-hidden="true">◉</span> Start live recognition</button>
-        <p class="capture-status" id="capture-status" aria-live="polite">The active call tab will be analyzed after you start.</p>
+        <p class="capture-status" id="capture-status" aria-live="polite">Your camera landmarks will be analyzed after you start.</p>
         <video id="capture-video" class="capture-video" autoplay muted playsinline></video>
         <div class="caption-card">
           <span class="caption-kicker" id="caption-kicker">RECOGNIZED ISL WORDS</span>
@@ -89,7 +104,7 @@
           <div class="caption-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="live-audience"><span class="audience-avatars"><i>ISL</i></span><span>English captions · live call overlay</span></div>
-        <div class="session-note"><span class="session-note-icon">i</span><span>Word mode covers 590 dataset labels; alphabet mode recognizes static A–Z poses. Captions stay on the call overlay even after closing this popup.</span></div>
+        <div class="session-note"><span class="session-note-icon">i</span><span>Word mode covers 590 dataset labels with automatic pause segmentation; alphabet mode recognizes static A–Z poses.</span></div>
         <div class="live-actions">
           <button type="button" class="secondary-button" id="pause-button"><span aria-hidden="true">Ⅱ</span> Pause translation</button>
           <button type="button" class="secondary-button" id="space-button">Insert space</button>

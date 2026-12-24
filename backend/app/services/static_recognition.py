@@ -41,12 +41,15 @@ class StaticRecognizer:
             result = self.landmarker.detect(mp_image)
         return features_for_result(result), len(result.hand_landmarks)
 
-    def predict(self, image_bytes: bytes) -> dict[str, object]:
-        vector, detected_hands = self.extract_features(image_bytes)
+    def predict_features(self, vector: list[float] | None, detected_hands: int = 1) -> dict[str, object]:
         if vector is None:
             return {"detected": False, "label": None, "message": "No hand found. Try a clear image with your hand fully in frame."}
+        if len(vector) != 128:
+            raise ValueError(f"Expected 128 landmark features, got {len(vector)}.")
 
         sample = np.asarray([vector], dtype=np.float32)
+        if not np.isfinite(sample).all() or not np.any(sample):
+            return {"detected": False, "label": None, "message": "No hand found. Try a clear image with your hand fully in frame."}
         label = str(self.model.predict(sample)[0])
         scores = np.asarray(self.model.decision_function(sample))[0]
         ordered_scores = np.sort(scores)
@@ -58,6 +61,10 @@ class StaticRecognizer:
             "detected_hands": detected_hands,
             "message": "Static alphabet prediction. This prototype does not recognize motion-based signs.",
         }
+
+    def predict(self, image_bytes: bytes) -> dict[str, object]:
+        vector, detected_hands = self.extract_features(image_bytes)
+        return self.predict_features(vector, detected_hands)
 
     def close(self) -> None:
         self.landmarker.close()

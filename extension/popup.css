@@ -125,5 +125,6 @@ h1 em { color: #108675; font-style: normal; }
 .participant-invite-block { margin-top: 13px; padding-top: 12px; border-top: 1px solid #e9efec; }
 .invite-note { margin: 8px 2px 0; color: #73827a; font-size: 9.5px; line-height: 1.45; }
 .invite-note.is-error { color: #a64d43; }
+.room-pill { margin-left: auto; color: #54695f !important; background: #f2f6f4 !important; border-color: #dde6e1 !important; font-weight: 600 !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 .mode-select { width: 100%; margin: 0 0 10px; padding: 11px 13px; border: 1px solid var(--line, #d8e5df); border-radius: 12px; background: #fff; color: #23453d; font: inherit; }

@@ -79,11 +79,17 @@ start live recognition directly, show the SignBridge caption overlay on the call
 page, and close the popup. Reopen the extension icon at any time to pause, insert
 spaces, clear captions, switch recognition mode, or end the session.
 
-Optionally, click **Ask the other participant** to invite other SignBridge users
-in the same call room to enable live English captions; starting translation does
-not depend on anyone accepting. SignBridge pairs extension instances by hashing
-the current call URL and relays captions and invitations through the FastAPI
-websocket at `/api/captions/auto/{room_id}`.
+Optionally, enter or create a **6-letter room code** (`POST /api/calls`) for
+explicit cross-platform pairing (recommended on WhatsApp Web or Zoom where URLs
+don't carry unique meeting IDs), or leave it blank to auto-match by call URL.
+You can also click **Ask the other participant** to invite other SignBridge
+users in the same call room to enable live English captions; starting translation
+does not depend on anyone accepting. SignBridge captures the signer's own camera
+locally (falling back to tab capture if camera access is unavailable), runs
+MediaPipe Hand Landmarker in-browser via bundled WASM, streams only 128-float
+landmark vectors to FastAPI (`/api/recognize/live-words` or `/api/recognize/live`),
+and relays interim/final utterances and invitations over `/api/calls/{room_id}`
+(while keeping legacy `/api/captions/auto/{room_id}` available).
 
 Because this local prototype has no published Chrome Web Store install URL and uses
 Chrome's `activeTab` permission model rather than always-on content scripts on
@@ -115,5 +121,21 @@ models from the repository root with:
 ./.venv/bin/python ai/recognition/download_word_datasets.py
 ./.venv/bin/python ai/recognition/train_word_svm.py
 ./.venv/bin/python ai/recognition/train_word_batches.py
+```
+
+## Backend API, persistence, and tests
+
+The FastAPI backend ([`backend/app/main.py`](backend/app/main.py)) includes:
+
+- **Auth & user APIs** (`/api/auth/*`, `/api/me/settings`, `/api/me/dictionary`, opt-in `/api/me/history`) backed by SQLite ([`backend/app/storage/store.py`](backend/app/storage/store.py); configurable via `SIGNBRIDGE_DB_PATH`, `SIGNBRIDGE_JWT_SECRET`, and `SIGNBRIDGE_ALLOWED_ORIGINS`).
+- **Recognition & personalization** (`/api/recognize/vocabulary`, `/api/recognize/static`, `/api/recognize/static-samples`, `/api/recognize/word-samples`, `/api/recognize/live`, and `/api/recognize/live-words` accepting JPEG bytes or JSON landmark/flush/reset events with pause-based utterance segmentation).
+- **Bidirectional call rooms & translation** (`POST /api/calls` room-code generator, `WS /api/calls/{room_id}` typed bidirectional events, legacy `WS /api/captions/auto/{room_id}`, and `POST /api/translate/gloss-to-text` / `POST /api/translate/text-to-isl`).
+- **Shared contracts** in [`shared/api-schemas/contracts.json`](shared/api-schemas/contracts.json) and [`shared/sign-vocabulary/vocabulary.json`](shared/sign-vocabulary/vocabulary.json).
+
+Run the backend test suite from the repository root:
+
+```bash
+./.venv/bin/python -m pip install -r backend/requirements-dev.txt
+./.venv/bin/python -m pytest backend/tests -v
 ```
 Continuous sentence translation and Hindi language translation are not implemented.
